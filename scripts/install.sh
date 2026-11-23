@@ -127,7 +127,27 @@ install_system_deps() {
     esac
 }
 
+# Gibt "major.minor" der Python-Version aus, mit der das venv angelegt wurde.
+venv_python_version() {
+    sed -n 's/^version[[:space:]]*=[[:space:]]*\([0-9]*\.[0-9]*\).*/\1/p' "$VENV_DIR/pyvenv.cfg" 2>/dev/null
+}
+
+# Nach einem Distro-Upgrade (z. B. Python 3.14 -> 3.15) zeigt venv/bin/python3
+# auf den neuen Interpreter, die Pakete liegen aber noch unter lib/python3.14 —
+# das venv ist dann unbrauchbar und muss neu angelegt werden.
+recreate_stale_venv() {
+    [[ -f "$VENV_DIR/pyvenv.cfg" ]] || return 0
+    local venv_ver py_ver
+    venv_ver=$(venv_python_version)
+    py_ver=$("$PY" -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')
+    if [[ "$venv_ver" != "$py_ver" ]]; then
+        log "venv wurde mit Python ${venv_ver:-?} angelegt, System hat $py_ver — lege es neu an"
+        rm -rf "$VENV_DIR"
+    fi
+}
+
 create_venv() {
+    recreate_stale_venv
     if [[ ! -x "$VENV_PY" ]]; then
         log "erstelle venv unter $VENV_DIR (mit --system-site-packages für gi/PyGObject)"
         install -d -m 0755 "$(dirname "$VENV_DIR")"
