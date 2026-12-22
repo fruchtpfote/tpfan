@@ -1,7 +1,7 @@
 from __future__ import annotations
 from pathlib import Path
 import pytest
-from tpfan_daemon.config import Config, CurveCfg, load, save, DEFAULT
+from tpfan_daemon.config import Config, CurveCfg, load, save, DEFAULT, validate_preset_name
 
 
 def test_load_default_when_missing(tmp_path: Path):
@@ -98,3 +98,9 @@ def test_user_presets_validates_points(tmp_path: Path):
     )
     with pytest.raises(ValueError, match="monotonic"):
         load(p)
+
+
+def test_preset_name_with_trailing_newline_is_rejected():
+    # Ein Umbruch im Namen landet im TOML-Key und macht die Datei unlesbar.
+    with pytest.raises(ValueError):
+        validate_preset_name("abc\n")

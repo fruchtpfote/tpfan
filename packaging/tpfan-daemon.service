@@ -8,6 +8,8 @@ BusName=org.tpfan1
 ExecStart=/usr/local/bin/tpfan-daemon
 WatchdogSec=10
 Restart=on-failure
+# Auch nach Absturz/SIGKILL nicht auf dem letzten Level (evtl. 0) stehen bleiben.
+ExecStopPost=-/bin/sh -c 'echo level auto > /proc/acpi/ibm/fan'
 NotifyAccess=main
 Environment=TPFAN_LOG=info
 

@@ -16,7 +16,7 @@ _PRESET_NAME_RE = re.compile(r"^[A-Za-z0-9 _-]{1,64}$")
 def validate_preset_name(name: str) -> str:
     if not isinstance(name, str):
         raise ValueError("preset name must be a string")
-    if not _PRESET_NAME_RE.match(name):
+    if not _PRESET_NAME_RE.fullmatch(name):
         raise ValueError(f"invalid preset name: {name!r}")
     return name
 
