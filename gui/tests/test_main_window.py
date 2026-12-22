@@ -45,13 +45,13 @@ def test_mode_request_propagates_state(qtbot):
     win = MainWindow(client)
     qtbot.addWidget(win)
 
-    win.modes.modeRequested.emit("manual")
+    win.overview.modeRequested.emit("manual")
     assert client.mode_calls == ["manual"]
-    assert all(b.isEnabled() for b in win.modes._manual_buttons)
+    assert not win.overview.level_row.isHidden()
 
-    win.modes.modeRequested.emit("auto")
+    win.overview.modeRequested.emit("auto")
     assert client.mode_calls == ["manual", "auto"]
-    assert all(not b.isEnabled() for b in win.modes._manual_buttons)
+    assert win.overview.level_row.isHidden()
 
 
 def test_send_curve_switches_to_curve_mode(qtbot):
@@ -65,7 +65,7 @@ def test_send_curve_switches_to_curve_mode(qtbot):
 
     assert client.curve_calls == [(pts, ["CPU", "GPU", "NVMe"])]
     assert client.mode_calls == ["curve"]
-    assert all(not b.isEnabled() for b in win.modes._manual_buttons)
+    assert win.overview.level_row.isHidden()
 
 
 def test_send_curve_does_not_switch_mode_if_set_curve_fails(qtbot):
@@ -181,17 +181,17 @@ def test_emergency_after_quiet_period_is_a_new_event(qtbot):
 
 def test_modes_panel_and_failsafe_show_daemon_state_on_start(qtbot):
     _, win = _window(qtbot, Mode="manual", FailsafeTemp=85.0)
-    assert win.modes.manual_btn.isChecked()
-    assert all(b.isEnabled() for b in win.modes._manual_buttons)
-    assert win.modes.failsafe_spin.value() == 85.0
+    assert win.overview.manual_btn.isChecked()
+    assert not win.overview.level_row.isHidden()
+    assert win.more.failsafe_spin.value() == 85.0
 
 
 def test_modes_panel_follows_property_changes(qtbot):
     client, win = _window(qtbot, Mode="auto")
     client.props["Mode"] = "curve"
     client.propertiesChanged.emit({"Mode": "curve"})
-    assert win.modes.curve_btn.isChecked()
-    assert not win.modes.auto_btn.isChecked()
+    assert win.overview.curve_btn.isChecked()
+    assert not win.overview.auto_btn.isChecked()
 
 
 def test_rejected_mode_click_keeps_previous_mode_checked(qtbot):
@@ -201,9 +201,9 @@ def test_rejected_mode_click_keeps_previous_mode_checked(qtbot):
         raise RuntimeError("polkit denied")
 
     client.set_mode = deny
-    win.modes.manual_btn.click()
-    assert win.modes.auto_btn.isChecked()
-    assert not win.modes.manual_btn.isChecked()
+    win.overview.manual_btn.click()
+    assert win.overview.auto_btn.isChecked()
+    assert not win.overview.manual_btn.isChecked()
 
 
 def test_apply_and_save_keep_the_daemons_curve_sensors(qtbot):
@@ -218,7 +218,42 @@ def test_apply_and_save_keep_the_daemons_curve_sensors(qtbot):
 def test_window_fits_a_small_screen(qtbot):
     _, win = _window(qtbot, Mode="curve",
                      Curve=[(40.0 + 5 * i, i) for i in range(8)])
-    win.status.refresh()
+    win.more.refresh()
     hint = win.minimumSizeHint()
     assert hint.width() <= 700
     assert hint.height() <= 600
+
+
+def test_window_has_the_four_tabs(qtbot):
+    _, win = _window(qtbot)
+    names = [win.tabs.tabText(i) for i in range(win.tabs.count())]
+    assert names == ["Übersicht", "Kurve", "Verlauf", "Mehr"]
+
+
+def test_tick_marks_the_hottest_curve_sensor_in_the_curve(qtbot):
+    from tpfan_gui.ipc.dbus_client import TickPayload
+    client, win = _window(qtbot, CurveSensors=["CPU", "GPU"])
+    client.tickReceived.emit(TickPayload(
+        temps={"CPU": 50.0, "GPU": 55.0, "RAM": 90.0}, fans=[], level="2"))
+    assert win.curve_editor.temp_line.value() == 55.0
+
+
+def test_boot_grace_is_reread_on_ticks_until_it_ends(qtbot):
+    from tpfan_gui.ipc.dbus_client import TickPayload
+    client, win = _window(qtbot, BootGraceRemaining=10.0)
+    assert not win.overview.boot_lbl.isHidden()
+    client.props["BootGraceRemaining"] = 0.0
+    client.tickReceived.emit(TickPayload(temps={}, fans=[], level="auto"))
+    assert win.overview.boot_lbl.isHidden()
+
+
+def test_failsafe_change_is_sent_and_reverted_when_rejected(qtbot):
+    client, win = _window(qtbot, FailsafeTemp=95.0)
+
+    def deny(temp):
+        raise RuntimeError("polkit denied")
+
+    client.set_failsafe_temp = deny
+    win.more.failsafe_spin.setValue(60.0)
+    win.more.failsafe_spin.editingFinished.emit()
+    assert win.more.failsafe_spin.value() == 95.0

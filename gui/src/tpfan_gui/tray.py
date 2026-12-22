@@ -6,7 +6,7 @@ from PyQt6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, Q
 from PyQt6.QtWidgets import QMenu, QSystemTrayIcon
 
 from .ipc.dbus_client import TickPayload
-from .views.curve_editor import format_mode_label
+from .views.curve_editor import format_mode_label, level_label
 
 
 LEVEL_COLOR_GRAY = QColor(140, 140, 140)
@@ -94,7 +94,7 @@ class TrayController(QObject):
 
         self._level_menu = self.menu.addMenu("Manuelles Level")
         for lvl in self.LEVELS:
-            a = QAction(lvl, self._level_menu)
+            a = QAction(level_label(lvl), self._level_menu)
             a.triggered.connect(lambda _=False, v=lvl: self.levelRequested.emit(v))
             self._level_menu.addAction(a)
         self._level_menu.setEnabled(False)
@@ -153,9 +153,9 @@ class TrayController(QObject):
             self._max_action.setText("Max: —")
         rpm = p.fans[0][0] if p.fans else None
         if rpm is not None:
-            self._level_action.setText(f"Level: {p.level}  ·  {rpm} RPM")
+            self._level_action.setText(f"Level: {level_label(p.level)}  ·  {rpm} RPM")
         else:
-            self._level_action.setText(f"Level: {p.level}")
+            self._level_action.setText(f"Level: {level_label(p.level)}")
         self._refresh_tooltip()
 
     def set_connected(self, ok: bool) -> None:
@@ -179,7 +179,7 @@ class TrayController(QObject):
             lines.append(f"Max: {name} {val:.1f} °C")
         rpm = p.fans[0][0] if p.fans else None
         if rpm is not None:
-            lines.append(f"Level: {p.level} · {rpm} RPM")
+            lines.append(f"Level: {level_label(p.level)} · {rpm} RPM")
         else:
-            lines.append(f"Level: {p.level}")
+            lines.append(f"Level: {level_label(p.level)}")
         self.tray.setToolTip("\n".join(lines))

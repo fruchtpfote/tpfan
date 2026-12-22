@@ -67,11 +67,15 @@ Installer environment variables:
 ## Usage
 
 - **Tray icon**: shows the current maximum temperature on a colored
-  circle (green = levels 0–2, yellow = 3–5, red = 6–7/disengaged).
+  circle (green = levels 0–2, yellow = 3–5, red = 6–7/max).
   Left-click opens or hides the window; right-click opens the menu
   with mode switching (Auto/Curve/Manual) and manual level selection.
-- **Main window**: tabs for status, curve editor, and general
-  settings.
+- **Main window**, four tabs (the UI itself is in German):
+  - *Übersicht* (overview): temperature, fan speed, level, mode switching and
+    sensors. "max" is the firmware level `disengaged` (unregulated).
+  - *Kurve* (curve): editor with a point table, templates and your own presets.
+  - *Verlauf* (history): temperatures of the last 10 minutes.
+  - *Mehr* (more): failsafe threshold, fan speed per level, version.
 
 ## Logs
 

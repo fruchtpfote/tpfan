@@ -17,8 +17,8 @@ Smoke-Tests:
 - [ ] Modus „Manuell" → Level 5 klicken → `level: 5`.
 - [ ] Modus „Kurve" mit CPU-Last (`stress-ng --cpu 4 --timeout 60`) → Level steigt sichtbar.
 - [ ] Kurveneditor: Punkt verschieben → „Anwenden" → polkit-Prompt → Wirkung sichtbar.
-- [ ] Profil „Quiet" anwenden → Lüfter bei Idle leiser.
-- [ ] Failsafe-Test: Failsafe auf 50 °C setzen, CPU-Last erzeugen → GUI-Dialog erscheint,
+- [ ] Tab „Kurve“: Vorlage „Sehr ruhig“ anwenden → Lüfter bei Idle leiser.
+- [ ] Failsafe-Test: Failsafe im Tab „Mehr“ auf 50 °C setzen, CPU-Last erzeugen → Banner und Tray-Meldung erscheinen,
   `level: disengaged` sichtbar, journald loggt `EmergencyTriggered`.
 - [ ] `systemctl stop tpfan-daemon` → nach Stop bleibt `level: auto`.
 - [ ] GUI ohne Daemon: GUI zeigt Statusbar „Daemon nicht erreichbar", reconnects beim Start.

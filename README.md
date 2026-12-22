@@ -66,11 +66,15 @@ Umgebungsvariablen für den Installer:
 ## Bedienung
 
 - **Tray-Icon**: zeigt die aktuelle Maximaltemperatur auf einem farbigen
-  Kreis (grün = Level 0–2, gelb = 3–5, rot = 6–7/disengaged). Linksklick
+  Kreis (grün = Level 0–2, gelb = 3–5, rot = 6–7/max). Linksklick
   öffnet bzw. schließt das Fenster, Rechtsklick öffnet das Menü mit
   Modus-Umschaltung (Auto/Kurve/Manuell) und manueller Level-Wahl.
-- **Hauptfenster**: Tabs für Status, Kurven-Editor und allgemeine
-  Einstellungen.
+- **Hauptfenster**, vier Tabs:
+  - *Übersicht*: Temperatur, Drehzahl, Level, Modus-Umschaltung und Sensoren.
+    „max“ entspricht dem Firmware-Level `disengaged` (ungeregelt).
+  - *Kurve*: Editor mit Punktetabelle, Vorlagen und eigenen Presets.
+  - *Verlauf*: Temperaturen der letzten 10 Minuten.
+  - *Mehr*: Failsafe-Schwelle, Drehzahlen pro Level, Version.
 
 ## Logs
 

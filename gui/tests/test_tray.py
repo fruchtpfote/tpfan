@@ -40,7 +40,7 @@ def test_tray_status_header_shows_preset_or_manual(qtbot):
     t.apply_curve([(40.0, 0), (80.0, 7)])
     assert "manuelle Kurve" in t._status_action.text()
     t.apply_mode("auto")
-    assert t._status_action.text().endswith("auto")
+    assert t._status_action.text().endswith("Auto")
 
 
 def test_apply_tick_updates_status(qtbot):
@@ -90,3 +90,13 @@ def test_notify_shows_a_critical_tray_message(qtbot, monkeypatch):
     monkeypatch.setattr(t.tray, "showMessage", lambda *a: shown.append(a))
     t.notify("Failsafe")
     assert shown[0][1] == "Failsafe"
+
+
+def test_disengaged_menu_entry_reads_max_but_requests_disengaged(qtbot):
+    t = TrayController()
+    received: list[str] = []
+    t.levelRequested.connect(received.append)
+    last = t._level_menu.actions()[-1]
+    assert last.text() == "max"
+    last.trigger()
+    assert received == ["disengaged"]

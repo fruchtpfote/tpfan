@@ -73,9 +73,6 @@ def make_widget(parent=None):
             self.plot.setLabel("left", "°C")
             self.plot.setLabel("bottom", "Zeit (s)")
             self.plot.showGrid(x=True, y=True, alpha=0.25)
-            self.legend = self.plot.addLegend(offset=(10, 10),
-                                              labelTextColor="w",
-                                              brush=(40, 40, 40, 200))
             lay.addWidget(self.plot)
 
             # Checkbox-Gitter: pro Sensor eine Box zum Ausblenden der Kurve,
@@ -121,10 +118,6 @@ def make_widget(parent=None):
             # Anfangszustand auf die Kurve anwenden, ohne erneut zu schreiben.
             if not visible:
                 self._curves[name].setVisible(False)
-                try:
-                    self.legend.removeItem(name)
-                except Exception:
-                    pass
 
         def eventFilter(self, obj, ev):
             t = ev.type()
@@ -151,14 +144,6 @@ def make_widget(parent=None):
                 return
             curve.setVisible(visible)
             self._settings.setValue(self._visibility_key(name), bool(visible))
-            # Legenden-Eintrag mitschalten, damit die Legende nicht
-            # ausgeblendete Kurven weiter anpreist.
-            try:
-                self.legend.removeItem(name)
-                if visible:
-                    self.legend.addItem(curve, name)
-            except Exception:
-                pass
 
         def append(self, t: float, temps: dict[str, float]) -> None:
             self.buf.append(t, temps)

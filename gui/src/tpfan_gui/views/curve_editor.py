@@ -78,17 +78,26 @@ def match_preset_name(points) -> str | None:
     return None
 
 
+def level_label(level: str) -> str:
+    """Anzeigename eines Fan-Levels."""
+    return "max" if level in ("disengaged", "full-speed") else str(level)
+
+
+MODE_LABELS = {"auto": "Auto", "manual": "Manuell"}
+
+
 def format_mode_label(mode: str, curve_points=None) -> str:
     """Mensch-lesbarer Modus-String inkl. Kurvenherkunft.
 
-    'curve' wird mit '· Vorlage: <Name>' bzw. 'manuelle Kurve' ergänzt.
-    Profile/Auto/Manual werden unverändert weitergereicht.
+    'curve' wird um den Vorlagennamen bzw. 'manuelle Kurve' ergänzt.
     """
     if mode == "curve":
         name = match_preset_name(curve_points or [])
         suffix = name if name else "manuelle Kurve"
-        return f"curve · {suffix}"
-    return str(mode)
+        return f"Kurve · {suffix}"
+    if mode.startswith("profile:"):
+        return f"Profil {mode.split(':', 1)[1]}"
+    return MODE_LABELS.get(mode, str(mode))
 
 
 def make_widget(model: CurveModel, on_change, parent=None,
@@ -96,15 +105,15 @@ def make_widget(model: CurveModel, on_change, parent=None,
     """on_change(points) wird gerufen, wenn der User Apply klickt."""
     import pyqtgraph as pg
     from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-                                 QInputDialog, QMessageBox)
+                                 QInputDialog, QMessageBox, QHeaderView,
+                                 QTableWidget, QTableWidgetItem)
     from PyQt6.QtCore import Qt, QPointF, QObject, QEvent
 
-    LEGEND_TEXT = (
-        "<b>Bedienung:</b><br>"
-        "• Punkt mit linker Maustaste <i>ziehen</i> → Position verschieben<br>"
-        "• Linksklick auf leere Fläche → neuen Punkt hinzufügen<br>"
-        "• Rechtsklick auf Punkt → Punkt entfernen<br>"
-        "• <b>Anwenden</b> überträgt die Kurve an den Daemon"
+    HELP_TEXT = (
+        "Punkt mit der linken Maustaste ziehen: verschieben\n"
+        "Linksklick auf freie Fläche: Punkt hinzufügen\n"
+        "Rechtsklick auf Punkt: entfernen\n"
+        "Werte lassen sich auch in der Tabelle eingeben."
     )
 
     class _DragFilter(QObject):
@@ -138,22 +147,49 @@ def make_widget(model: CurveModel, on_change, parent=None,
         def __init__(self, parent=None):
             super().__init__(parent)
             lay = QVBoxLayout(self)
+            top = QHBoxLayout()
             self.plot = pg.PlotWidget()
             self.plot.setXRange(30, 95)
             self.plot.setYRange(0, 7)
             self.plot.setLabel("bottom", "°C")
             self.plot.setLabel("left", "Level")
             self.plot.setMouseEnabled(x=False, y=False)
-            lay.addWidget(self.plot)
+            self.plot.setToolTip(HELP_TEXT)
+            top.addWidget(self.plot, 1)
+
+            side = QVBoxLayout()
+            self.point_table = QTableWidget(0, 2)
+            self.point_table.setHorizontalHeaderLabels(["°C", "Level"])
+            self.point_table.verticalHeader().setVisible(False)
+            self.point_table.horizontalHeader().setSectionResizeMode(
+                QHeaderView.ResizeMode.Stretch)
+            self.point_table.setSelectionBehavior(
+                QTableWidget.SelectionBehavior.SelectRows)
+            self.point_table.setFixedWidth(150)
+            self.point_table.setMinimumHeight(80)
+            self.point_table.itemChanged.connect(self._on_cell_changed)
+            side.addWidget(self.point_table)
+            buttons = QHBoxLayout()
+            self.add_point_btn = QPushButton("+ Punkt")
+            self.add_point_btn.clicked.connect(self._add_point)
+            self.remove_point_btn = QPushButton("− Punkt")
+            self.remove_point_btn.clicked.connect(self._remove_point)
+            buttons.addWidget(self.add_point_btn)
+            buttons.addWidget(self.remove_point_btn)
+            side.addLayout(buttons)
+            top.addLayout(side)
+            lay.addLayout(top, 1)
+
             self.scatter = pg.ScatterPlotItem(size=12)
             self.line = pg.PlotCurveItem()
             self.plot.addItem(self.line)
             self.plot.addItem(self.scatter)
-
-            self.hint = QLabel(LEGEND_TEXT)
-            self.hint.setTextFormat(Qt.TextFormat.RichText)
-            self.hint.setWordWrap(True)
-            lay.addWidget(self.hint)
+            # Markiert die aktuelle Temperatur der Kurven-Sensoren.
+            self.temp_line = pg.InfiniteLine(
+                angle=90, pen=pg.mkPen("#f58231", width=2),
+                label="{value:.0f} °C", labelOpts={"position": 0.9})
+            self.temp_line.setVisible(False)
+            self.plot.addItem(self.temp_line, ignoreBounds=True)
 
             preset_row = QHBoxLayout()
             preset_row.addWidget(QLabel("Vorlage:"))
@@ -198,6 +234,56 @@ def make_widget(model: CurveModel, on_change, parent=None,
             ls = [p[1] for p in model.points]
             self.scatter.setData(x=ts, y=ls)
             self.line.setData(x=ts, y=ls)
+            self._fill_table()
+
+        def _fill_table(self) -> None:
+            table = self.point_table
+            table.blockSignals(True)
+            table.setRowCount(len(model.points))
+            for row, (t, lvl) in enumerate(model.points):
+                for col, text in enumerate((f"{t:.1f}", str(lvl))):
+                    item = QTableWidgetItem(text)
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                    table.setItem(row, col, item)
+            table.blockSignals(False)
+
+        def _on_cell_changed(self, item) -> None:
+            row = item.row()
+            try:
+                value = float(item.text().replace(",", "."))
+                t, lvl = model.points[row]
+                model.move(row, value if item.column() == 0 else t,
+                           value if item.column() == 1 else lvl)
+            except (ValueError, OverflowError, IndexError):
+                pass  # refresh() stellt den alten Wert wieder her
+            self.refresh()
+
+        def _add_point(self) -> None:
+            # In die größte Lücke, damit der neue Punkt sicher Platz hat.
+            gaps = list(zip(model.points, model.points[1:]))
+            if not gaps:
+                return
+            (t0, l0), (t1, l1) = max(gaps, key=lambda g: g[1][0] - g[0][0])
+            try:
+                model.add((t0 + t1) / 2, round((l0 + l1) / 2))
+            except ValueError:
+                return
+            self.refresh()
+
+        def _remove_point(self) -> None:
+            row = self.point_table.currentRow()
+            if not (0 <= row < len(model.points)):
+                return
+            try:
+                model.remove(row)
+            except ValueError:
+                return
+            self.refresh()
+
+        def set_current_temp(self, temp) -> None:
+            if temp is not None:
+                self.temp_line.setValue(temp)
+            self.temp_line.setVisible(temp is not None)
 
         def _hit_test(self, scene_pos) -> int | None:
             vb = self.plot.plotItem.vb

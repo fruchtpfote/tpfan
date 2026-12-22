@@ -5,12 +5,10 @@ from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageB
                              QVBoxLayout, QWidget)
 
 from .ipc.dbus_client import TickPayload
-from .views.dashboard import Dashboard
 from .views.history import make_widget as make_history
 from .views.curve_editor import CurveModel, make_widget as make_curve_editor
-from .views.info import InfoView
-from .views.modes import ModesPanel
-from .views.status import StatusView
+from .views.more import MorePage
+from .views.overview import Overview
 
 DEFAULT_SENSORS = ["CPU", "GPU", "NVMe"]
 # Der Daemon meldet den Failsafe in jedem Tick erneut. Bleibt das Signal so
@@ -35,25 +33,22 @@ class MainWindow(QMainWindow):
         self.client = client
 
         self.curve_model = CurveModel(points=[(40.0, 0), (55.0, 2), (70.0, 4), (80.0, 7)])
-        self.dashboard = Dashboard()
+        self.overview = Overview()
+        self._boot_grace = 0.0
         self.history = make_history()
         self.curve_editor = make_curve_editor(
             self.curve_model, self._send_curve,
             on_save_preset=self._save_user_preset,
             on_delete_preset=self._delete_user_preset,
         )
-        self.modes = ModesPanel(profiles=["quiet", "balanced", "performance"])
-        self.status = StatusView(client)
-        self.info = InfoView()
+        self.more = MorePage(client)
 
         tabs = QTabWidget()
-        tabs.addTab(self.dashboard, "Übersicht")
-        tabs.addTab(self.history, "Verlauf")
+        tabs.addTab(_scrollable(self.overview), "Übersicht")
         tabs.addTab(self.curve_editor, "Kurve")
-        tabs.addTab(_scrollable(self.modes), "Modus")
-        self.status_page = _scrollable(self.status)
-        tabs.addTab(self.status_page, "Status")
-        tabs.addTab(self.info, "Info")
+        tabs.addTab(self.history, "Verlauf")
+        self.more_page = _scrollable(self.more)
+        tabs.addTab(self.more_page, "Mehr")
         self.tabs = tabs
         tabs.currentChanged.connect(self._on_tab_changed)
         self.emergency_banner = QFrame()
@@ -87,9 +82,9 @@ class MainWindow(QMainWindow):
         client.connected.connect(self._on_connected)
         client.propertiesChanged.connect(lambda _changed: self.sync_modes_from_daemon())
 
-        self.modes.modeRequested.connect(self._send_mode)
-        self.modes.manualLevelRequested.connect(self._wrap(self.client.set_manual_level))
-        self.modes.failsafeRequested.connect(self._send_failsafe)
+        self.overview.modeRequested.connect(self._send_mode)
+        self.overview.manualLevelRequested.connect(self._wrap(self.client.set_manual_level))
+        self.more.failsafeRequested.connect(self._send_failsafe)
 
         self._t0 = None
 
@@ -120,7 +115,7 @@ class MainWindow(QMainWindow):
     def _send_mode(self, mode: str):
         try:
             self.client.set_mode(mode)
-            self.modes.set_mode_state(mode)
+            self.overview.set_mode_state(mode)
         except Exception as e:
             QMessageBox.warning(self, "tpfan", self._friendly_error(e))
         self.sync_modes_from_daemon()
@@ -132,13 +127,21 @@ class MainWindow(QMainWindow):
     def sync_modes_from_daemon(self) -> None:
         try:
             mode = self.client.get("Mode")
+            curve = self.client.get("Curve")
             failsafe = self.client.get("FailsafeTemp")
+            boot_grace = self.client.get("BootGraceRemaining")
         except Exception:
             return
         if mode:
-            self.modes.set_mode_state(str(mode))
+            self.overview.set_mode_state(str(mode), curve)
         if failsafe is not None:
-            self.modes.set_failsafe(float(failsafe))
+            self.more.set_failsafe(float(failsafe))
+        self.overview.set_curve_sensors(self._curve_sensors())
+        self._set_boot_grace(boot_grace)
+
+    def _set_boot_grace(self, seconds) -> None:
+        self._boot_grace = float(seconds or 0.0)
+        self.overview.set_boot_grace(self._boot_grace)
 
     def _curve_sensors(self) -> list[str]:
         try:
@@ -151,9 +154,10 @@ class MainWindow(QMainWindow):
         try:
             self.client.set_curve(points, self._curve_sensors())
             self.client.set_mode("curve")
-            self.modes.set_mode_state("curve")
+            self.overview.set_mode_state("curve", points)
         except Exception as e:
             QMessageBox.warning(self, "tpfan", self._friendly_error(e))
+        self.sync_modes_from_daemon()
 
     def _save_user_preset(self, name: str, points):
         try:
@@ -191,18 +195,26 @@ class MainWindow(QMainWindow):
             setter(normalized)
 
     def _on_tab_changed(self, index: int) -> None:
-        if self.tabs.widget(index) is self.status_page:
-            self.status.refresh()
+        if self.tabs.widget(index) is self.more_page:
+            self.more.refresh()
 
     def _on_tick(self, payload: TickPayload):
-        self.dashboard.apply_tick(payload)
+        self.overview.apply_tick(payload)
+        sensors = self.overview.curve_sensors or DEFAULT_SENSORS
+        temps = [payload.temps[s] for s in sensors if s in payload.temps]
+        self.curve_editor.set_current_temp(max(temps) if temps else None)
+        if self._boot_grace > 0:
+            try:
+                self._set_boot_grace(self.client.get("BootGraceRemaining"))
+            except Exception:
+                pass
         import time
         t = time.monotonic()
         if self._t0 is None:
             self._t0 = t
         self.history.append(t - self._t0, payload.temps)
-        if self.tabs.currentWidget() is self.status_page:
-            self.status.refresh()
+        if self.tabs.currentWidget() is self.more_page:
+            self.more.refresh()
 
     def _on_emergency(self, temp: float, sensor: str):
         new_event = not self._emergency_quiet.isActive()

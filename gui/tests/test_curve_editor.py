@@ -104,14 +104,15 @@ def test_match_preset_name_returns_none_for_custom_curve():
 def test_format_mode_label_for_curve_with_preset():
     from tpfan_gui.views.curve_editor import PRESETS, format_mode_label
     name, pts = PRESETS[0]  # Sehr ruhig
-    assert format_mode_label("curve", pts) == f"curve · {name}"
+    assert format_mode_label("curve", pts) == f"Kurve · {name}"
 
 
 def test_format_mode_label_for_manual_curve_and_other_modes():
     from tpfan_gui.views.curve_editor import format_mode_label
-    assert format_mode_label("curve", [(40.0, 0), (80.0, 7)]) == "curve · manuelle Kurve"
-    assert format_mode_label("auto") == "auto"
-    assert format_mode_label("profile:quiet") == "profile:quiet"
+    assert format_mode_label("curve", [(40.0, 0), (80.0, 7)]) == "Kurve · manuelle Kurve"
+    assert format_mode_label("auto") == "Auto"
+    assert format_mode_label("manual") == "Manuell"
+    assert format_mode_label("profile:quiet") == "Profil quiet"
 
 
 def test_apply_button_triggers_on_change(qtbot):
@@ -237,3 +238,56 @@ def test_overwriting_a_user_preset_asks_first(qtbot, monkeypatch, answer, expect
                         staticmethod(lambda *a, **k: reply))
     w.save_as_btn.click()
     assert saved == expected
+
+
+def _editor(qtbot, points):
+    pytest.importorskip("pyqtgraph")
+    from tpfan_gui.views.curve_editor import make_widget
+    model = CurveModel(points=list(points))
+    w = make_widget(model, lambda p: None)
+    qtbot.addWidget(w)
+    return model, w
+
+
+def _cells(w):
+    t = w.point_table
+    return [(t.item(r, 0).text(), t.item(r, 1).text()) for r in range(t.rowCount())]
+
+
+def test_point_table_mirrors_the_curve(qtbot):
+    _, w = _editor(qtbot, [(40.0, 0), (80.0, 7)])
+    assert _cells(w) == [("40.0", "0"), ("80.0", "7")]
+    w.apply_preset([(45.0, 1), (60.0, 3), (80.0, 7)])
+    assert _cells(w)[1] == ("60.0", "3")
+
+
+def test_editing_a_cell_moves_the_point(qtbot):
+    model, w = _editor(qtbot, [(40.0, 0), (60.0, 3), (80.0, 7)])
+    w.point_table.item(1, 0).setText("65,5")
+    w.point_table.item(1, 1).setText("5")
+    assert model.points[1] == (65.5, 5)
+
+
+def test_invalid_cell_input_is_reverted(qtbot):
+    model, w = _editor(qtbot, [(40.0, 0), (80.0, 7)])
+    w.point_table.item(0, 0).setText("abc")
+    assert model.points[0] == (40.0, 0)
+    assert w.point_table.item(0, 0).text() == "40.0"
+
+
+def test_points_can_be_added_and_removed_without_a_mouse(qtbot):
+    model, w = _editor(qtbot, [(40.0, 0), (80.0, 6)])
+    w.add_point_btn.click()
+    assert model.points == [(40.0, 0), (60.0, 3), (80.0, 6)]
+    w.point_table.selectRow(1)
+    w.remove_point_btn.click()
+    assert model.points == [(40.0, 0), (80.0, 6)]
+
+
+def test_current_temperature_marker(qtbot):
+    _, w = _editor(qtbot, [(40.0, 0), (80.0, 7)])
+    assert not w.temp_line.isVisible()
+    w.set_current_temp(57.0)
+    assert w.temp_line.value() == 57.0
+    w.set_current_temp(None)
+    assert not w.temp_line.isVisible()
