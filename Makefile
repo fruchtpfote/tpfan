@@ -4,8 +4,9 @@ VENV ?= .venv
 PY   := $(VENV)/bin/python
 PIP  := $(VENV)/bin/pip
 
+# --system-site-packages: PyGObject (gi) kommt vom System.
 $(VENV)/bin/activate:
-	python3 -m venv $(VENV)
+	python3 -m venv --system-site-packages $(VENV)
 	$(PIP) install --upgrade pip
 
 dev: $(VENV)/bin/activate
@@ -42,5 +43,5 @@ uninstall:
 	systemctl daemon-reload
 
 clean:
-	rm -rf $(VENV) .pytest_cache dist
+	rm -rf $(VENV) .pytest_cache
 	find . -name '*.egg-info' -type d -exec rm -rf {} +
