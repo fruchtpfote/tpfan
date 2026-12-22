@@ -308,6 +308,24 @@ remove_state() {
     fi
 }
 
+# Autostart-Eintrag und GUI-Einstellungen liegen im Home des Benutzers, der
+# sudo aufgerufen hat.
+remove_user_files() {
+    local user=${SUDO_USER:-} home=""
+    if [[ -n $user && $user != root ]]; then
+        home=$(getent passwd "$user" | cut -d: -f6) || true
+    fi
+    if [[ -z $home ]]; then
+        warn "kein aufrufender Benutzer (SUDO_USER) — Autostart und GUI-Einstellungen bleiben erhalten"
+        return 0
+    fi
+    log "entferne Autostart und GUI-Einstellungen von $user"
+    # Mit den Rechten des Benutzers löschen: Root soll keinen Links in dessen
+    # Home folgen.
+    runuser -u "$user" -- rm -rf -- \
+        "$home/.config/autostart/tpfan-gui.desktop" "$home/.config/tpfan"
+}
+
 reload_module_without_fan_control() {
     log "lade thinkpad_acpi neu (ohne fan_control=1)"
     if lsmod | grep -q '^thinkpad_acpi'; then
@@ -330,6 +348,7 @@ do_uninstall() {
     step "Python-Pakete deinstallieren"     uninstall_python_packages
     step "Config-Verzeichnis entfernen"     remove_config
     step "State-Verzeichnis entfernen"      remove_state
+    step "Autostart und GUI-Einstellungen entfernen" remove_user_files
     step "Kernel-Modul ohne fan_control neu laden" reload_module_without_fan_control
     ok "fertig."
 }
@@ -343,7 +362,7 @@ tpfan-Installer
 
 Usage:
   sudo $0              # Voll-Installation
-  sudo $0 --uninstall  # Deinstallation
+  sudo $0 --uninstall  # Deinstallation (auch Config, Autostart, GUI-Einstellungen)
   sudo $0 --help       # diese Hilfe
 
 Umgebungsvariablen:

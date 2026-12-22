@@ -52,8 +52,9 @@ Launch the GUI:
 
     tpfan-gui
 
-Uninstall (removes venv, packaging, config under `/etc/tpfan`, and
-state under `/var/lib/tpfan`):
+Uninstall (removes venv, packaging, config under `/etc/tpfan`, state
+under `/var/lib/tpfan`, plus the autostart entry and GUI settings of the
+user running `sudo`):
 
     sudo ./scripts/install.sh --uninstall
 
