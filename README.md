@@ -65,8 +65,8 @@ Umgebungsvariablen für den Installer:
 
 ## Bedienung
 
-- **Tray-Icon**: zeigt die aktuelle Maximaltemperatur auf einem farbigen
-  Kreis (grün = Level 0–2, gelb = 3–5, rot = 6–7/max). Linksklick
+- **Tray-Icon**: zeigt die aktuelle Maximaltemperatur auf einer farbigen
+  Kachel mit Level-Balken (grün = Level 0–2, gelb = 3–5, rot = 6–7/max). Linksklick
   öffnet bzw. schließt das Fenster, Rechtsklick öffnet das Menü mit
   Modus-Umschaltung (Auto/Kurve/Manuell) und manueller Level-Wahl.
 - **Hauptfenster**, vier Tabs:

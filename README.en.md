@@ -67,7 +67,7 @@ Installer environment variables:
 ## Usage
 
 - **Tray icon**: shows the current maximum temperature on a colored
-  circle (green = levels 0–2, yellow = 3–5, red = 6–7/max).
+  tile with a level bar (green = levels 0–2, yellow = 3–5, red = 6–7/max).
   Left-click opens or hides the window; right-click opens the menu
   with mode switching (Auto/Curve/Manual) and manual level selection.
 - **Main window**, four tabs (the UI itself is in German):

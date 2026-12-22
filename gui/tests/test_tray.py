@@ -100,3 +100,23 @@ def test_disengaged_menu_entry_reads_max_but_requests_disengaged(qtbot):
     assert last.text() == "max"
     last.trigger()
     assert received == ["disengaged"]
+
+
+def _pixel(level, x, y, temp=None):
+    from tpfan_gui.tray import make_level_icon
+    return make_level_icon(level, temp=temp).pixmap(64, 64).toImage().pixelColor(x, y)
+
+
+def test_icon_is_a_tile_filled_with_the_level_color(qtbot):
+    # Ecke frei (abgerundet), linker Rand in halber Höhe gefüllt, keine Umrandung.
+    assert _pixel("2", 0, 0).alpha() == 0
+    assert _pixel("2", 3, 32).name() != "#ffffff"
+    assert _pixel("2", 3, 32).green() > _pixel("2", 3, 32).red()
+    assert _pixel("7", 3, 32).red() > _pixel("7", 3, 32).green()
+
+
+@pytest.mark.parametrize("level, filled", [("0", False), ("1", False), ("7", True),
+                                           ("disengaged", True), ("auto", False)])
+def test_icon_bar_shows_the_level_without_relying_on_color(qtbot, level, filled):
+    # Rechtes Ende des Balkens: nur bei hohen Leveln weiß gefüllt.
+    assert (_pixel(level, 49, 53).name() == "#ffffff") is filled

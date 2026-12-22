@@ -1,18 +1,20 @@
 from __future__ import annotations
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QObject, pyqtSignal
-from PyQt6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
+from PyQt6.QtCore import Qt, QObject, QRectF, pyqtSignal
+from PyQt6.QtGui import (QAction, QActionGroup, QColor, QFont, QIcon,
+                         QLinearGradient, QPainter, QPixmap)
 from PyQt6.QtWidgets import QMenu, QSystemTrayIcon
 
 from .ipc.dbus_client import TickPayload
 from .views.curve_editor import format_mode_label, level_label
 
 
-LEVEL_COLOR_GRAY = QColor(140, 140, 140)
-LEVEL_COLOR_GREEN = QColor(58, 175, 58)
-LEVEL_COLOR_YELLOW = QColor(220, 162, 30)
-LEVEL_COLOR_RED = QColor(211, 65, 65)
+# Dunkel genug, damit die weiße Zahl darauf lesbar bleibt.
+LEVEL_COLOR_GRAY = QColor(90, 99, 110)
+LEVEL_COLOR_GREEN = QColor(22, 132, 80)
+LEVEL_COLOR_YELLOW = QColor(176, 101, 0)
+LEVEL_COLOR_RED = QColor(196, 43, 43)
 
 
 def color_for_level(level: str) -> QColor:
@@ -25,23 +27,48 @@ def color_for_level(level: str) -> QColor:
     return LEVEL_COLOR_GRAY
 
 
+def _bar_fraction(level: str) -> float:
+    if level in ("disengaged", "full-speed"):
+        return 1.0
+    return int(level) / 7 if level.isdigit() else 0.0
+
+
 def make_level_icon(level: str, size: int = 64, temp: Optional[float] = None) -> QIcon:
+    """Kachel in der Level-Farbe: Temperatur groß, darunter das Level als Balken."""
     pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pm)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(color_for_level(level))
-    painter.setPen(QColor(255, 255, 255))
-    margin = max(2, size // 16)
-    painter.drawEllipse(margin, margin, size - 2 * margin, size - 2 * margin)
+    painter.setPen(Qt.PenStyle.NoPen)
+
+    color = color_for_level(level)
+    gradient = QLinearGradient(0, 0, 0, size)
+    gradient.setColorAt(0.0, color.lighter(118))
+    gradient.setColorAt(1.0, color)
+    painter.setBrush(gradient)
+    painter.drawRoundedRect(QRectF(0, 0, size, size), size * 0.24, size * 0.24)
+
+    bar = QRectF(size * 0.16, size * 0.78, size * 0.68, size * 0.11)
+    radius = bar.height() / 2
+    painter.setBrush(QColor(255, 255, 255, 80))
+    painter.drawRoundedRect(bar, radius, radius)
+    fraction = _bar_fraction(level)
+    if fraction > 0:
+        painter.setBrush(QColor(255, 255, 255))
+        painter.drawRoundedRect(
+            QRectF(bar.x(), bar.y(), bar.width() * fraction, bar.height()),
+            radius, radius)
+
     if temp is not None:
         text = f"{int(round(temp))}"
         font = QFont()
-        font.setBold(True)
-        font.setPixelSize(max(10, int(size * 0.55)))
+        font.setWeight(QFont.Weight.ExtraBold)
+        # Dreistellige Werte etwas kleiner, damit sie in die Kachel passen.
+        font.setPixelSize(max(8, int(size * (0.56 if len(text) < 3 else 0.44))))
         painter.setFont(font)
         painter.setPen(QColor(255, 255, 255))
-        painter.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, text)
+        painter.drawText(QRectF(0, size * 0.04, size, size * 0.74),
+                         Qt.AlignmentFlag.AlignCenter, text)
     painter.end()
     return QIcon(pm)
 
