@@ -120,6 +120,10 @@ class TrayController(QObject):
     def show(self) -> None:
         self.tray.show()
 
+    def notify(self, message: str) -> None:
+        self.tray.showMessage("tpfan", message,
+                              QSystemTrayIcon.MessageIcon.Critical)
+
     def apply_mode(self, mode: str) -> None:
         self._mode = mode
         for key, a in self._mode_actions.items():

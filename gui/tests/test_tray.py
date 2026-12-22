@@ -82,3 +82,11 @@ def test_set_connected_false_resets_tooltip(qtbot):
     t.apply_tick(TickPayload(temps={"CPU": 60.0}, fans=[(2000, "4")], level="4"))
     t.set_connected(False)
     assert "nicht verbunden" in t.tray.toolTip()
+
+
+def test_notify_shows_a_critical_tray_message(qtbot, monkeypatch):
+    t = TrayController()
+    shown = []
+    monkeypatch.setattr(t.tray, "showMessage", lambda *a: shown.append(a))
+    t.notify("Failsafe")
+    assert shown[0][1] == "Failsafe"

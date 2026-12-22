@@ -92,9 +92,9 @@ def main() -> int:
             QMessageBox.warning(win, "tpfan", MainWindow._friendly_error(e))
 
     def on_mode(mode: str):
-        safe_call(client.set_mode, mode)
-        win.modes.set_mode_state(mode)
-        tray.apply_mode(mode)
+        win._send_mode(mode)
+        # Der Tray-Haken ist schon gesetzt; bei Ablehnung zurücknehmen.
+        sync.resync()
 
     def on_level(lvl: str):
         safe_call(client.set_manual_level, lvl)
@@ -103,6 +103,7 @@ def main() -> int:
     tray.levelRequested.connect(on_level)
     tray.openRequested.connect(lambda: _toggle_window(win))
     tray.quitRequested.connect(app.quit)
+    win.emergencyStarted.connect(tray.notify)
 
     sync = TraySync(client, tray)
     client.tickReceived.connect(sync.on_tick)
@@ -112,6 +113,7 @@ def main() -> int:
     resync_timer = QTimer(app)
     resync_timer.setInterval(RESYNC_INTERVAL_MS)
     resync_timer.timeout.connect(sync.resync)
+    resync_timer.timeout.connect(win.sync_modes_from_daemon)
     resync_timer.start()
 
     tray.show()

@@ -101,3 +101,19 @@ def test_refresh_handles_missing_values(qtbot):
     assert v.mode_lbl.text() == "—"
     assert v.failsafe_lbl.text() == "—"
     assert v.curve_table.rowCount() == 0
+
+
+@pytest.mark.parametrize("answer, expected", [("No", 0), ("Yes", 1)])
+def test_reset_rpm_stats_asks_first(qtbot, monkeypatch, answer, expected):
+    from PyQt6 import QtWidgets
+
+    resets = []
+    client = _FakeClient({})
+    client.reset_rpm_stats = lambda: resets.append(True)
+    v = StatusView(client)
+    qtbot.addWidget(v)
+    reply = getattr(QtWidgets.QMessageBox.StandardButton, answer)
+    monkeypatch.setattr(QtWidgets.QMessageBox, "question",
+                        staticmethod(lambda *a, **k: reply))
+    v.reset_rpm_btn.click()
+    assert len(resets) == expected

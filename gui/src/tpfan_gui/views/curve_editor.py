@@ -302,6 +302,11 @@ def make_widget(model: CurveModel, on_change, parent=None,
                 QMessageBox.warning(self, "tpfan",
                     f"'{name}' ist ein vordefiniertes Preset und kann nicht überschrieben werden.")
                 return
+            if name in self._user_presets and QMessageBox.question(
+                    self, "Preset überschreiben",
+                    f"Preset '{name}' existiert bereits. Überschreiben?"
+                    ) != QMessageBox.StandardButton.Yes:
+                return
             if on_save_preset is not None:
                 on_save_preset(name, list(model.points))
 

@@ -13,11 +13,13 @@ class _FakeClient:
             tickReceived = pyqtSignal(object)
             emergency = pyqtSignal(float, str)
             connected = pyqtSignal(bool)
+            propertiesChanged = pyqtSignal(dict)
 
         self._s = _Signals()
         self.tickReceived = self._s.tickReceived
         self.emergency = self._s.emergency
         self.connected = self._s.connected
+        self.propertiesChanged = self._s.propertiesChanged
         self.mode_calls: list[str] = []
         self.manual_calls: list[str] = []
         self.failsafe_calls: list[float] = []
@@ -134,3 +136,89 @@ def test_main_window_save_preset_calls_client(qtbot, monkeypatch):
     name, pts, sensors = client.save_calls[0]
     assert name == "Mein"
     assert sensors == ["CPU", "GPU", "NVMe"]
+
+
+def _window(qtbot, **props):
+    from tpfan_gui.main_window import MainWindow
+    client = _FakeClient()
+    client.props = dict(props)
+    win = MainWindow(client)
+    qtbot.addWidget(win)
+    return client, win
+
+
+def test_repeated_emergency_signals_are_one_event_without_dialog(qtbot, monkeypatch):
+    from PyQt6 import QtWidgets
+    dialogs = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "critical",
+                        staticmethod(lambda *a, **k: dialogs.append(a)))
+    client, win = _window(qtbot)
+    events = []
+    win.emergencyStarted.connect(events.append)
+
+    client.emergency.emit(96.0, "CPU")
+    client.emergency.emit(97.0, "CPU")
+
+    assert dialogs == []
+    assert len(events) == 1
+    assert not win.emergency_banner.isHidden()
+    assert "97.0" in win.emergency_label.text()
+
+
+def test_emergency_after_quiet_period_is_a_new_event(qtbot):
+    client, win = _window(qtbot)
+    events = []
+    win.emergencyStarted.connect(events.append)
+
+    client.emergency.emit(96.0, "CPU")
+    win._emergency_quiet.timeout.emit()
+    assert "war aktiv" in win.emergency_label.text()
+    win._emergency_quiet.stop()
+    client.emergency.emit(98.0, "GPU")
+
+    assert len(events) == 2
+
+
+def test_modes_panel_and_failsafe_show_daemon_state_on_start(qtbot):
+    _, win = _window(qtbot, Mode="manual", FailsafeTemp=85.0)
+    assert win.modes.manual_btn.isChecked()
+    assert all(b.isEnabled() for b in win.modes._manual_buttons)
+    assert win.modes.failsafe_spin.value() == 85.0
+
+
+def test_modes_panel_follows_property_changes(qtbot):
+    client, win = _window(qtbot, Mode="auto")
+    client.props["Mode"] = "curve"
+    client.propertiesChanged.emit({"Mode": "curve"})
+    assert win.modes.curve_btn.isChecked()
+    assert not win.modes.auto_btn.isChecked()
+
+
+def test_rejected_mode_click_keeps_previous_mode_checked(qtbot):
+    client, win = _window(qtbot, Mode="auto")
+
+    def deny(mode):
+        raise RuntimeError("polkit denied")
+
+    client.set_mode = deny
+    win.modes.manual_btn.click()
+    assert win.modes.auto_btn.isChecked()
+    assert not win.modes.manual_btn.isChecked()
+
+
+def test_apply_and_save_keep_the_daemons_curve_sensors(qtbot):
+    client, win = _window(qtbot, CurveSensors=["CPU", "RAM"])
+    pts = [(40.0, 0), (80.0, 7)]
+    win._send_curve(pts)
+    win._save_user_preset("x", pts)
+    assert client.curve_calls[0][1] == ["CPU", "RAM"]
+    assert client.save_calls[0][2] == ["CPU", "RAM"]
+
+
+def test_window_fits_a_small_screen(qtbot):
+    _, win = _window(qtbot, Mode="curve",
+                     Curve=[(40.0 + 5 * i, i) for i in range(8)])
+    win.status.refresh()
+    hint = win.minimumSizeHint()
+    assert hint.width() <= 700
+    assert hint.height() <= 600

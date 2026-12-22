@@ -1,5 +1,6 @@
 from __future__ import annotations
 from PyQt6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
+                              QGridLayout,
                               QDoubleSpinBox, QComboBox, QLabel, QGroupBox)
 from PyQt6.QtCore import pyqtSignal
 
@@ -18,21 +19,27 @@ class ModesPanel(QWidget):
         self.auto_btn   = QPushButton("Auto")
         self.curve_btn  = QPushButton("Kurve")
         self.manual_btn = QPushButton("Manuell")
-        for b, name in [(self.auto_btn, "auto"), (self.curve_btn, "curve"), (self.manual_btn, "manual")]:
-            b.clicked.connect(lambda _=False, n=name: self.modeRequested.emit(n))
+        self._mode = "auto"
+        self._mode_buttons = {"auto": self.auto_btn, "curve": self.curve_btn,
+                              "manual": self.manual_btn}
+        for name, b in self._mode_buttons.items():
+            b.setCheckable(True)
+            b.clicked.connect(lambda _=False, n=name: self._on_mode_clicked(n))
             ml.addWidget(b)
         root.addWidget(gb_modes)
+        self.active_lbl = QLabel()
+        root.addWidget(self.active_lbl)
 
         gb_man = QGroupBox("Manuelles Level")
-        manl = QHBoxLayout(gb_man)
+        manl = QGridLayout(gb_man)
         self._manual_buttons: list[QPushButton] = []
-        for lvl in ["0", "1", "2", "3", "4", "5", "6", "7", "disengaged"]:
+        for i, lvl in enumerate(["0", "1", "2", "3", "4", "5", "6", "7", "disengaged"]):
             b = QPushButton(lvl)
             b.clicked.connect(lambda _=False, v=lvl: self.manualLevelRequested.emit(v))
-            manl.addWidget(b)
+            # Zwei Zeilen, damit das Fenster schmal bleiben kann.
+            manl.addWidget(b, i // 5, i % 5)
             self._manual_buttons.append(b)
         root.addWidget(gb_man)
-        self.set_mode_state("auto")
 
         gb_prof = QGroupBox("Profil")
         pl = QHBoxLayout(gb_prof)
@@ -53,6 +60,8 @@ class ModesPanel(QWidget):
         self.failsafe_spin.editingFinished.connect(self._on_failsafe_finished)
         fl.addWidget(QLabel("Schwelle:")); fl.addWidget(self.failsafe_spin)
         root.addWidget(gb_fs)
+        root.addStretch(1)
+        self.set_mode_state("auto")
 
     def _on_failsafe_finished(self) -> None:
         v = self.failsafe_spin.value()
@@ -60,9 +69,33 @@ class ModesPanel(QWidget):
             self._last_failsafe = v
             self.failsafeRequested.emit(v)
 
+    def _on_mode_clicked(self, name: str) -> None:
+        # Der Klick hat den Button bereits umgeschaltet. Angezeigt wird aber
+        # erst, was der Daemon bestätigt hat.
+        self.set_mode_state(self._mode)
+        self.modeRequested.emit(name)
+
     def set_mode_state(self, mode: str) -> None:
+        self._mode = mode
+        for name, b in self._mode_buttons.items():
+            b.setChecked(name == mode)
         for b in self._manual_buttons:
             b.setEnabled(mode == "manual")
+        if mode.startswith("profile:"):
+            profile = mode.split(":", 1)[1]
+            self.profile_combo.setCurrentText(profile)
+            label = f"Profil {profile}"
+        else:
+            button = self._mode_buttons.get(mode)
+            label = button.text() if button else mode
+        self.active_lbl.setText(f"Aktiv: {label}")
+
+    def set_failsafe(self, temp: float) -> None:
+        # Eine laufende Eingabe nicht überschreiben.
+        if self.failsafe_spin.hasFocus() and self.failsafe_spin.value() != self._last_failsafe:
+            return
+        self.failsafe_spin.setValue(temp)
+        self._last_failsafe = self.failsafe_spin.value()
 
     def _on_apply_profile(self):
         name = self.profile_combo.currentText()

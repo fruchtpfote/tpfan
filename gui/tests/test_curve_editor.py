@@ -216,3 +216,24 @@ def test_user_preset_delete_button_invokes_callback(qtbot, monkeypatch):
     w.set_user_presets({"Meins": ([(42.0, 0), (80.0, 7)], ["CPU"])})
     w.user_preset_delete_buttons[0].click()
     assert deleted == ["Meins"]
+
+
+@pytest.mark.parametrize("answer, expected", [("No", []), ("Yes", ["Meins"])])
+def test_overwriting_a_user_preset_asks_first(qtbot, monkeypatch, answer, expected):
+    pytest.importorskip("pyqtgraph")
+    from PyQt6 import QtWidgets
+    from tpfan_gui.views.curve_editor import CurveModel, make_widget
+
+    saved = []
+    model = CurveModel(points=[(40.0, 0), (80.0, 7)])
+    w = make_widget(model, lambda p: None,
+                    on_save_preset=lambda name, pts: saved.append(name))
+    qtbot.addWidget(w)
+    w.set_user_presets({"Meins": ([(42.0, 0), (80.0, 7)], ["CPU"])})
+    monkeypatch.setattr(QtWidgets.QInputDialog, "getText",
+                        staticmethod(lambda *a, **k: ("Meins", True)))
+    reply = getattr(QtWidgets.QMessageBox.StandardButton, answer)
+    monkeypatch.setattr(QtWidgets.QMessageBox, "question",
+                        staticmethod(lambda *a, **k: reply))
+    w.save_as_btn.click()
+    assert saved == expected

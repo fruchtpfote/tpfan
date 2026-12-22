@@ -5,7 +5,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QGroupBox,
                               QLabel, QTableWidget, QTableWidgetItem,
                               QPushButton, QHBoxLayout, QHeaderView,
-                              QCheckBox)
+                              QCheckBox, QMessageBox)
 
 from .curve_editor import format_mode_label
 from .. import __version__ as GUI_VERSION
@@ -148,6 +148,11 @@ class StatusView(QWidget):
         self.reset_rpm_btn.setEnabled(checked)
 
     def _reset_rpm_stats(self) -> None:
+        if QMessageBox.question(
+                self, "RPM-Statistik zurücksetzen",
+                "Alle beobachteten Drehzahlen unwiderruflich löschen?"
+                ) != QMessageBox.StandardButton.Yes:
+            return
         try:
             self._client.reset_rpm_stats()
         except Exception:
